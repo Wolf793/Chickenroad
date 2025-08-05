@@ -1,0 +1,191 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>ChickRoad Game</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #222; color: white; font-family: sans-serif; text-align: center; overflow: hidden; }
+    canvas { background: #444; display: block; margin: 0 auto; border: 3px solid #fff; }
+    #menu, #gameOver, #upiPay, #dailyBonus {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      background: #111; padding: 20px; border-radius: 10px;
+      display: none; z-index: 10;
+    }
+    button {
+      background: #f0c000; border: none; padding: 10px 20px;
+      margin: 5px; font-size: 18px; border-radius: 8px;
+      cursor: pointer;
+    }
+    .controls {
+      position: fixed; bottom: 20px; left: 50%;
+      transform: translateX(-50%); display: flex; gap: 20px;
+    }
+    .ctrl-btn {
+      background: #fff; color: black; padding: 15px 25px;
+      font-weight: bold; font-size: 20px;
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="game" width="400" height="600"></canvas>
+
+<div id="menu">
+  <h2>🐣 ChickRoad</h2>
+  <p>Coins: <span id="coinCount">0</span></p>
+  <button onclick="startGame()">Play (-1 coin)</button><br>
+  <button onclick="dailyBonus()">Claim Daily Bonus</button><br>
+  <button onclick="unlockSkin()">Unlock Chick Skin (₹20)</button>
+</div>
+
+<div id="upiPay">
+  <h3>Pay ₹20 to unlock skin</h3>
+  <p>UPI ID: <b>yourupi@upi</b></p>
+  <img src="https://api.qrserver.com/v1/create-qr-code/?data=upi://pay?pa=yourupi@upi&pn=ChickRoad&am=20&cu=INR" width="200" />
+  <br><br>
+  <button onclick="confirmSkin()">I have paid</button>
+  <button onclick="closePopup()">Cancel</button>
+</div>
+
+<div id="gameOver">
+  <h2>Game Over</h2>
+  <p>Score: <span id="finalScore">0</span></p>
+  <button onclick="goToMenu()">Back to Menu</button>
+</div>
+
+<div class="controls">
+  <button class="ctrl-btn" onclick="moveLeft()">⬅</button>
+  <button class="ctrl-btn" onclick="moveRight()">➡</button>
+</div>
+
+<script>
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+
+  let chick = { x: 180, y: 500, size: 40, speed: 20 };
+  let cars = [], coins = [], score = 0, running = false;
+
+  let coinsOwned = parseInt(localStorage.getItem("coins")) || 5;
+  let skinUnlocked = localStorage.getItem("skin") === "true";
+  let lastClaimed = localStorage.getItem("daily") || "";
+
+  document.getElementById("coinCount").innerText = coinsOwned;
+  document.getElementById("menu").style.display = "block";
+
+  function startGame() {
+    if (coinsOwned <= 0) return alert("Not enough coins!");
+    coinsOwned--;
+    localStorage.setItem("coins", coinsOwned);
+    document.getElementById("coinCount").innerText = coinsOwned;
+    document.getElementById("menu").style.display = "none";
+    chick.x = 180;
+    cars = []; coins = []; score = 0;
+    running = true;
+    loop();
+  }
+
+  function loop() {
+    if (!running) return;
+    ctx.clearRect(0, 0, 400, 600);
+
+    // Draw chick
+    ctx.fillStyle = skinUnlocked ? "pink" : "yellow";
+    ctx.fillRect(chick.x, chick.y, chick.size, chick.size);
+
+    // Cars
+    if (Math.random() < 0.03) {
+      cars.push({ x: Math.random() * 360, y: -40 });
+    }
+    ctx.fillStyle = "red";
+    cars.forEach((car, i) => {
+      car.y += 5;
+      ctx.fillRect(car.x, car.y, 40, 40);
+      if (collision(car, chick)) endGame();
+    });
+
+    // Coins
+    if (Math.random() < 0.02) {
+      coins.push({ x: Math.random() * 360, y: -20 });
+    }
+    ctx.fillStyle = "gold";
+    coins.forEach((coin, i) => {
+      coin.y += 4;
+      ctx.beginPath();
+      ctx.arc(coin.x + 10, coin.y + 10, 10, 0, Math.PI * 2);
+      ctx.fill();
+      if (collision(coin, chick)) {
+        score += 1;
+        coinsOwned += 1;
+        coins.splice(i, 1);
+        localStorage.setItem("coins", coinsOwned);
+        document.getElementById("coinCount").innerText = coinsOwned;
+      }
+    });
+
+    ctx.fillStyle = "white";
+    ctx.fillText("Score: " + score, 10, 20);
+    requestAnimationFrame(loop);
+  }
+
+  function collision(a, b) {
+    return a.x < b.x + b.size && a.x + 40 > b.x &&
+           a.y < b.y + b.size && a.y + 40 > b.y;
+  }
+
+  function endGame() {
+    running = false;
+    document.getElementById("gameOver").style.display = "block";
+    document.getElementById("finalScore").innerText = score;
+  }
+
+  function goToMenu() {
+    document.getElementById("gameOver").style.display = "none";
+    document.getElementById("menu").style.display = "block";
+  }
+
+  function moveLeft() {
+    if (chick.x > 0) chick.x -= chick.speed;
+  }
+
+  function moveRight() {
+    if (chick.x < 360) chick.x += chick.speed;
+  }
+
+  function unlockSkin() {
+    if (skinUnlocked) {
+      alert("Skin already unlocked!");
+      return;
+    }
+    document.getElementById("upiPay").style.display = "block";
+  }
+
+  function confirmSkin() {
+    skinUnlocked = true;
+    localStorage.setItem("skin", "true");
+    alert("Skin unlocked! Enjoy your pink chick.");
+    document.getElementById("upiPay").style.display = "none";
+  }
+
+  function closePopup() {
+    document.getElementById("upiPay").style.display = "none";
+  }
+
+  function dailyBonus() {
+    let today = new Date().toDateString();
+    if (lastClaimed === today) {
+      alert("Already claimed today!");
+    } else {
+      coinsOwned += 3;
+      localStorage.setItem("coins", coinsOwned);
+      localStorage.setItem("daily", today);
+      document.getElementById("coinCount").innerText = coinsOwned;
+      alert("Daily bonus: +3 coins!");
+    }
+  }
+</script>
+
+</body>
+</html>
